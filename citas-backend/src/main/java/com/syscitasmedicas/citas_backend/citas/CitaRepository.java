@@ -37,48 +37,99 @@ public class CitaRepository {
             rs.getString("NOMBRE_MEDICO"),
             rs.getString("ESPECIALIDAD"),
             rs.getString("FECHA_HORA_INICIO"),
-            rs.getString("FECHA_HORA_FIN")
+            rs.getString("FECHA_HORA_FIN"),
+            rs.getLong("ID_PACIENTE"),
+            rs.getLong("ID_MEDICO"),
+            rs.getString("DOCUMENTO_PACIENTE")
     );
 
     public List<CitaDTO> findAll(Long idEstado) {
+        return findFiltered(idEstado, null, null);
+    }
+
+    public List<CitaDTO> findFiltered(Long idEstado, Long idPaciente, Long idMedico) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT c.ID_CITA,
+                       c.ID_ESTADO,
+                       p_est.VALOR AS ESTADO,
+                       p.NOMBRES || ' ' || p.APELLIDOS AS NOMBRE_PACIENTE,
+                       m.NOMBRES || ' ' || m.APELLIDOS AS NOMBRE_MEDICO,
+                       e.NOMBRE AS ESPECIALIDAD,
+                       TO_CHAR(c.FECHA_HORA_INICIO, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_INICIO,
+                       TO_CHAR(c.FECHA_HORA_FIN, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_FIN,
+                       c.ID_PACIENTE,
+                       c.ID_MEDICO,
+                       CASE
+                           WHEN p_tdoc.DESCRIPCION LIKE '[%]%'
+                               THEN SUBSTR(p_tdoc.DESCRIPCION, 2, INSTR(p_tdoc.DESCRIPCION, ']') - 2) || ' ' || COALESCE(u_pac.NUMERO_DOCUMENTO, u_pac.USUARIO)
+                           ELSE COALESCE(u_pac.NUMERO_DOCUMENTO, u_pac.USUARIO)
+                       END AS DOCUMENTO_PACIENTE
+                FROM TBL_CITAS c
+                JOIN TBL_PARAMETROS p_est ON c.ID_ESTADO = p_est.ID_PARAMETRO
+                JOIN TBL_PACIENTES p ON c.ID_PACIENTE = p.ID_PACIENTE
+                JOIN TBL_USUARIOS u_pac ON p.ID_USUARIO = u_pac.ID_USUARIO
+                LEFT JOIN TBL_PARAMETROS p_tdoc ON u_pac.ID_TIPO_DOCUMENTO = p_tdoc.ID_PARAMETRO
+                JOIN TBL_MEDICOS m ON c.ID_MEDICO = m.ID_MEDICO
+                JOIN TBL_ESPECIALIDADES e ON m.ID_ESPECIALIDAD = e.ID_ESPECIALIDAD
+                WHERE 1 = 1
+                """);
+
+        List<Object> params = new ArrayList<>();
         if (idEstado != null) {
-            String sql = """
-                    SELECT c.ID_CITA,
-                           c.ID_ESTADO,
-                           p_est.VALOR AS ESTADO,
-                           p.NOMBRES || ' ' || p.APELLIDOS AS NOMBRE_PACIENTE,
-                           m.NOMBRES || ' ' || m.APELLIDOS AS NOMBRE_MEDICO,
-                           e.NOMBRE AS ESPECIALIDAD,
-                           TO_CHAR(c.FECHA_HORA_INICIO, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_INICIO,
-                           TO_CHAR(c.FECHA_HORA_FIN, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_FIN
-                    FROM TBL_CITAS c
-                    JOIN TBL_PARAMETROS p_est ON c.ID_ESTADO = p_est.ID_PARAMETRO
-                    JOIN TBL_PACIENTES p ON c.ID_PACIENTE = p.ID_PACIENTE
-                    JOIN TBL_MEDICOS m ON c.ID_MEDICO = m.ID_MEDICO
-                    JOIN TBL_ESPECIALIDADES e ON m.ID_ESPECIALIDAD = e.ID_ESPECIALIDAD
-                    WHERE c.ID_ESTADO = ?
-                    ORDER BY c.FECHA_HORA_INICIO DESC
-                    """;
-            return jdbcTemplate.query(sql, citaRowMapper, idEstado);
-        } else {
-            String sql = """
-                    SELECT c.ID_CITA,
-                           c.ID_ESTADO,
-                           p_est.VALOR AS ESTADO,
-                           p.NOMBRES || ' ' || p.APELLIDOS AS NOMBRE_PACIENTE,
-                           m.NOMBRES || ' ' || m.APELLIDOS AS NOMBRE_MEDICO,
-                           e.NOMBRE AS ESPECIALIDAD,
-                           TO_CHAR(c.FECHA_HORA_INICIO, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_INICIO,
-                           TO_CHAR(c.FECHA_HORA_FIN, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_FIN
-                    FROM TBL_CITAS c
-                    JOIN TBL_PARAMETROS p_est ON c.ID_ESTADO = p_est.ID_PARAMETRO
-                    JOIN TBL_PACIENTES p ON c.ID_PACIENTE = p.ID_PACIENTE
-                    JOIN TBL_MEDICOS m ON c.ID_MEDICO = m.ID_MEDICO
-                    JOIN TBL_ESPECIALIDADES e ON m.ID_ESPECIALIDAD = e.ID_ESPECIALIDAD
-                    ORDER BY c.FECHA_HORA_INICIO DESC
-                    """;
-            return jdbcTemplate.query(sql, citaRowMapper);
+            sql.append(" AND c.ID_ESTADO = ?");
+            params.add(idEstado);
         }
+        if (idPaciente != null) {
+            sql.append(" AND c.ID_PACIENTE = ?");
+            params.add(idPaciente);
+        }
+        if (idMedico != null) {
+            sql.append(" AND c.ID_MEDICO = ?");
+            params.add(idMedico);
+        }
+        sql.append(" ORDER BY c.FECHA_HORA_INICIO DESC");
+
+        return jdbcTemplate.query(sql.toString(), citaRowMapper, params.toArray());
+    }
+
+    public Optional<Long> findPacienteIdByCita(Long idCita) {
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT ID_PACIENTE FROM TBL_CITAS WHERE ID_CITA = ?",
+                (rs, rowNum) -> rs.getLong("ID_PACIENTE"),
+                idCita
+        );
+        return ids.stream().findFirst();
+    }
+
+    public Optional<Long> findMedicoIdByCita(Long idCita) {
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT ID_MEDICO FROM TBL_CITAS WHERE ID_CITA = ?",
+                (rs, rowNum) -> rs.getLong("ID_MEDICO"),
+                idCita
+        );
+        return ids.stream().findFirst();
+    }
+
+    public void confirmarCita(Long idCita) {
+        SimpleJdbcCall call = new SimpleJdbcCall(dataSource)
+                .withSchemaName("SISTEMACITASMEDICAS")
+                .withCatalogName("PKG_CITAS")
+                .withProcedureName("PRC_CONFIRMAR_CITA")
+                .withoutProcedureColumnMetaDataAccess()
+                .declareParameters(new SqlParameter("P_ID_CITA", Types.NUMERIC));
+
+        call.execute(Map.of("P_ID_CITA", idCita));
+    }
+
+    public void marcarNoAsistio(Long idCita) {
+        SimpleJdbcCall call = new SimpleJdbcCall(dataSource)
+                .withSchemaName("SISTEMACITASMEDICAS")
+                .withCatalogName("PKG_CITAS")
+                .withProcedureName("PRC_MARCAR_NO_ASISTIO")
+                .withoutProcedureColumnMetaDataAccess()
+                .declareParameters(new SqlParameter("P_ID_CITA", Types.NUMERIC));
+
+        call.execute(Map.of("P_ID_CITA", idCita));
     }
 
     /**

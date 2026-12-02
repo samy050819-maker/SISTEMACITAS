@@ -16,4 +16,7 @@ public class CitaDTO {
     private String especialidad;
     private String fechaHoraInicio;
     private String fechaHoraFin;
+    private Long idPaciente;
+    private Long idMedico;
+    private String documentoPaciente;
 }

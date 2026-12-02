@@ -26,7 +26,7 @@ public class PacienteRepository {
     public List<PacienteDTO> findAllActivos() {
         String sql = """
                 SELECT p.ID_PACIENTE,
-                       u.USUARIO AS DOCUMENTO,
+                       COALESCE(u.NUMERO_DOCUMENTO, u.USUARIO) AS DOCUMENTO,
                        p.NOMBRES || ' ' || p.APELLIDOS AS NOMBRE_COMPLETO,
                        p.CORREO,
                        p.TELEFONO

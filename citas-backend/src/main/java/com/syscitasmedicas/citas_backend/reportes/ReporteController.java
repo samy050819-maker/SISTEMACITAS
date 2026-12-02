@@ -1,6 +1,7 @@
 package com.syscitasmedicas.citas_backend.reportes;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -8,6 +9,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/reportes")
+@PreAuthorize("hasRole('ADMINISTRADOR')")
 public class ReporteController {
 
     private final ReporteRepository reporteRepository;

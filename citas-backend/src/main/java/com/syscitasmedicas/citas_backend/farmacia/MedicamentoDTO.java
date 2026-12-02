@@ -10,7 +10,11 @@ import lombok.NoArgsConstructor;
 public class MedicamentoDTO {
     private Long idMedicamento;
     private Integer idTipoMedicamento;
+    private String categoria;
     private String nombre;
     private String descripcion;
     private String presentacion;
+    private Integer stockDisponible;
+    private Integer stockMinimo;
+    private boolean bajoStock;
 }

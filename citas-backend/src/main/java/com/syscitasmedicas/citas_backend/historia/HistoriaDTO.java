@@ -18,4 +18,8 @@ public class HistoriaDTO {
     private String nombrePaciente;
     private String nombreMedico;
     private String medicoUsuario;
+    private String documentoPaciente;
+    private String especialidad;
+    private String generoPaciente;
+    private Integer edadPaciente;
 }

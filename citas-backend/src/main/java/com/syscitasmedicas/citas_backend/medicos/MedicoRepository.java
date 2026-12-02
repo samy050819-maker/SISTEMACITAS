@@ -40,4 +40,13 @@ public class MedicoRepository {
                 """;
         return jdbcTemplate.query(sql, rowMapper);
     }
+
+    public List<EspecialidadDTO> findEspecialidades() {
+        String sql = "SELECT ID_ESPECIALIDAD, NOMBRE, DESCRIPCION FROM TBL_ESPECIALIDADES ORDER BY NOMBRE";
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new EspecialidadDTO(
+                rs.getLong("ID_ESPECIALIDAD"),
+                rs.getString("NOMBRE"),
+                rs.getString("DESCRIPCION")
+        ));
+    }
 }

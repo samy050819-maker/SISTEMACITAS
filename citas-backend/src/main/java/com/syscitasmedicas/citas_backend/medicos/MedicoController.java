@@ -19,4 +19,9 @@ public class MedicoController {
     public ResponseEntity<List<MedicoDTO>> listarMedicosActivos() {
         return ResponseEntity.ok(medicoRepository.findAllActivos());
     }
+
+    @GetMapping("/especialidades")
+    public ResponseEntity<List<EspecialidadDTO>> listarEspecialidades() {
+        return ResponseEntity.ok(medicoRepository.findEspecialidades());
+    }
 }
