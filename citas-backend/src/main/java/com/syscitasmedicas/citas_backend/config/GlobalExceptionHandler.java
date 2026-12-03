@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.sql.SQLException;
+import java.time.format.DateTimeParseException;
 import java.util.Set;
 
 @RestControllerAdvice
@@ -29,7 +30,7 @@ public class GlobalExceptionHandler {
                 .body(new OracleErrorResponse(0, "No tiene permisos para realizar esta operación."));
     }
 
-    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class, DateTimeParseException.class})
     public ResponseEntity<OracleErrorResponse> handleBadInput(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new OracleErrorResponse(0, ex.getMessage()));

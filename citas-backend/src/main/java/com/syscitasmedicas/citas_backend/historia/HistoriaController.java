@@ -4,7 +4,6 @@ import com.syscitasmedicas.citas_backend.security.RoleMapper;
 import com.syscitasmedicas.citas_backend.security.UserPrincipal;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -43,14 +42,12 @@ public class HistoriaController {
     public ResponseEntity<Map<String, Object>> registrarConsulta(
             @RequestBody RegistrarConsultaRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        if (Long.valueOf(RoleMapper.MEDICO).equals(principal.getIdEntidad())) {
-            Long ownerMedico = historiaRepository.findMedicoIdByCita(request.getIdCita()).orElse(null);
-            if (ownerMedico != null && !ownerMedico.equals(principal.getIdPerfil())) {
-                throw new AccessDeniedException("Solo puede registrar historia clínica sobre sus propias citas.");
-            }
-        }
+        Long idMedico = Long.valueOf(RoleMapper.MEDICO).equals(principal.getIdEntidad())
+                ? principal.getIdPerfil()
+                : null;
         Long idHistoria = historiaRepository.registrarConsulta(
                 request.getIdCita(),
+                idMedico,
                 request.getDiagnostico(),
                 request.getNotas()
         );

@@ -17,40 +17,9 @@ import java.util.Map;
 @Repository
 public class FarmaciaRepository {
 
-    private static final String RECETAS_BASE_SQL = """
-            SELECT r.ID_RECETA,
-                   r.ID_HISTORIA,
-                   h.ID_CITA,
-                   TO_CHAR(r.FECHA_EMISION, 'YYYY-MM-DD') AS FECHA_EMISION,
-                   r.ID_ESTADO AS ID_ESTADO_RECETA,
-                   p_est.VALOR AS ESTADO_RECETA,
-                   p.NOMBRES || ' ' || p.APELLIDOS AS NOMBRE_PACIENTE,
-                   m.NOMBRES || ' ' || m.APELLIDOS AS NOMBRE_MEDICO,
-                   d.ID_DETALLE,
-                   d.ID_MEDICAMENTO,
-                   med.NOMBRE AS NOMBRE_MEDICAMENTO,
-                   d.CANTIDAD AS CANTIDAD_RECETADA,
-                   d.CANTIDAD_PENDIENTE,
-                   d.DESCRIPCION_USO,
-                   p_det.VALOR AS ESTADO_DETALLE,
-                   NVL(stk.STOCK_DISPONIBLE, 0) AS STOCK_DISPONIBLE
-            FROM TBL_RECETAS_MEDICAS r
-            JOIN TBL_PARAMETROS p_est ON r.ID_ESTADO = p_est.ID_PARAMETRO
-            JOIN TBL_HISTORIAS_CLINICAS h ON r.ID_HISTORIA = h.ID_HISTORIA
-            JOIN TBL_CITAS c ON h.ID_CITA = c.ID_CITA
-            JOIN TBL_PACIENTES p ON c.ID_PACIENTE = p.ID_PACIENTE
-            JOIN TBL_MEDICOS m ON c.ID_MEDICO = m.ID_MEDICO
-            LEFT JOIN TBL_DETALLES_RECETAS d ON r.ID_RECETA = d.ID_RECETA
-            LEFT JOIN TBL_MEDICAMENTOS med ON d.ID_MEDICAMENTO = med.ID_MEDICAMENTO
-            LEFT JOIN TBL_PARAMETROS p_det ON d.ID_ESTADO = p_det.ID_PARAMETRO
-            LEFT JOIN TBL_STOCK_FARMACIA stk ON d.ID_MEDICAMENTO = stk.ID_MEDICAMENTO
-            """;
-
-    private final JdbcTemplate jdbcTemplate;
     private final DataSource dataSource;
 
-    public FarmaciaRepository(JdbcTemplate jdbcTemplate, DataSource dataSource) {
-        this.jdbcTemplate = jdbcTemplate;
+    public FarmaciaRepository(DataSource dataSource) {
         this.dataSource = dataSource;
     }
 
@@ -96,66 +65,64 @@ public class FarmaciaRepository {
         );
     };
 
+    @SuppressWarnings("unchecked")
     public List<MedicamentoDTO> findMedicamentos() {
-        String sql = """
-                SELECT m.ID_MEDICAMENTO,
-                       m.ID_TIPO_MEDICAMENTO,
-                       tm.VALOR AS CATEGORIA,
-                       m.NOMBRE,
-                       m.DESCRIPCION,
-                       m.PRESENTACION,
-                       NVL(s.STOCK_DISPONIBLE, 0) AS STOCK_DISPONIBLE,
-                       NVL(s.STOCK_MINIMO, 0) AS STOCK_MINIMO
-                FROM TBL_MEDICAMENTOS m
-                JOIN TBL_TIPOS_MEDICAMENTOS tm ON m.ID_TIPO_MEDICAMENTO = tm.ID_TIPO_MEDICAMENTO
-                LEFT JOIN TBL_STOCK_FARMACIA s ON m.ID_MEDICAMENTO = s.ID_MEDICAMENTO
-                ORDER BY m.NOMBRE
-                """;
-        return jdbcTemplate.query(sql, medicamentoRowMapper);
+        SimpleJdbcCall call = new SimpleJdbcCall(dataSource)
+                .withSchemaName("SISTEMACITASMEDICAS")
+                .withCatalogName("PKG_CONSULTAS")
+                .withProcedureName("PRC_LISTAR_MEDICAMENTOS")
+                .withoutProcedureColumnMetaDataAccess()
+                .declareParameters(
+                        new SqlOutParameter("P_CURSOR", Types.REF_CURSOR, medicamentoRowMapper)
+                );
+
+        Map<String, Object> out = call.execute();
+        List<MedicamentoDTO> list = (List<MedicamentoDTO>) out.get("P_CURSOR");
+        return list != null ? list : List.of();
     }
 
     public List<RecetaPendienteDTO> findRecetasPendientes() {
-        String sql = RECETAS_BASE_SQL + """
-                WHERE r.ID_ESTADO IN (601, 602)
-                ORDER BY r.ID_RECETA DESC, d.ID_DETALLE
-                """;
-        return jdbcTemplate.query(sql, recetaRowMapper);
+        return listarRecetasCursor("PENDIENTES", null, null, null);
     }
 
     public List<RecetaPendienteDTO> findRecetasOperacion(String filtro) {
-        String whereClause = switch (filtro != null ? filtro.toUpperCase() : "PENDIENTES") {
-            case "ALL", "TODOS" -> "WHERE r.ID_ESTADO IN (601, 602, 603)";
-            case "PARCIALES" -> "WHERE r.ID_ESTADO = 602";
-            case "COMPLETADAS" -> "WHERE r.ID_ESTADO = 603";
-            case "EMITIDAS" -> "WHERE r.ID_ESTADO = 601";
-            default -> "WHERE r.ID_ESTADO IN (601, 602)";
-        };
-        String sql = RECETAS_BASE_SQL + " " + whereClause + " ORDER BY r.ID_RECETA DESC, d.ID_DETALLE FETCH FIRST 150 ROWS ONLY";
-        return jdbcTemplate.query(sql, recetaRowMapper);
+        String f = (filtro != null && !filtro.isBlank()) ? filtro : "PENDIENTES";
+        return listarRecetasCursor(f, null, null, null);
     }
 
     public List<RecetaPendienteDTO> findRecetasByPaciente(Long idPaciente) {
-        String sql = RECETAS_BASE_SQL + """
-                WHERE c.ID_PACIENTE = ?
-                ORDER BY r.ID_RECETA DESC, d.ID_DETALLE
-                """;
-        return jdbcTemplate.query(sql, recetaRowMapper, idPaciente);
+        return listarRecetasCursor(null, idPaciente, null, null);
     }
 
     public List<RecetaPendienteDTO> findRecetasByHistoria(Long idHistoria, Long idPacienteFiltro, Long idMedicoFiltro) {
-        StringBuilder sql = new StringBuilder(RECETAS_BASE_SQL).append(" WHERE r.ID_HISTORIA = ?");
-        if (idPacienteFiltro != null) {
-            sql.append(" AND c.ID_PACIENTE = ?");
-            return jdbcTemplate.query(sql.append(" ORDER BY r.ID_RECETA DESC, d.ID_DETALLE").toString(),
-                    recetaRowMapper, idHistoria, idPacienteFiltro);
-        }
-        if (idMedicoFiltro != null) {
-            sql.append(" AND c.ID_MEDICO = ?");
-            return jdbcTemplate.query(sql.append(" ORDER BY r.ID_RECETA DESC, d.ID_DETALLE").toString(),
-                    recetaRowMapper, idHistoria, idMedicoFiltro);
-        }
-        return jdbcTemplate.query(sql.append(" ORDER BY r.ID_RECETA DESC, d.ID_DETALLE").toString(),
-                recetaRowMapper, idHistoria);
+        return listarRecetasCursor(null, idPacienteFiltro, idMedicoFiltro, idHistoria);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<RecetaPendienteDTO> listarRecetasCursor(
+            String filtro, Long idPaciente, Long idMedico, Long idHistoria) {
+        SimpleJdbcCall call = new SimpleJdbcCall(dataSource)
+                .withSchemaName("SISTEMACITASMEDICAS")
+                .withCatalogName("PKG_CONSULTAS")
+                .withProcedureName("PRC_LISTAR_RECETAS")
+                .withoutProcedureColumnMetaDataAccess()
+                .declareParameters(
+                        new SqlParameter("P_FILTRO", Types.VARCHAR),
+                        new SqlParameter("P_ID_PACIENTE", Types.NUMERIC),
+                        new SqlParameter("P_ID_MEDICO", Types.NUMERIC),
+                        new SqlParameter("P_ID_HISTORIA", Types.NUMERIC),
+                        new SqlOutParameter("P_CURSOR", Types.REF_CURSOR, recetaRowMapper)
+                );
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("P_FILTRO", filtro);
+        params.put("P_ID_PACIENTE", idPaciente);
+        params.put("P_ID_MEDICO", idMedico);
+        params.put("P_ID_HISTORIA", idHistoria);
+
+        Map<String, Object> out = call.execute(params);
+        List<RecetaPendienteDTO> list = (List<RecetaPendienteDTO>) out.get("P_CURSOR");
+        return list != null ? list : List.of();
     }
 
     /**

@@ -7,6 +7,9 @@ citas-backend/HELP.md
 citas-frontend/node_modules/
 citas-frontend/dist/
 citas-frontend/dist-ssr/
+citas-frontend/.vite/
+citas-frontend/.agents/
+citas-frontend/skills-lock.json
 *.local
 
 # IDEs & Editors

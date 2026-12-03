@@ -140,7 +140,7 @@ public class HistoriaRepository {
     /**
      * PKG_HISTORIA.PRC_REGISTRAR_CONSULTA
      */
-    public Long registrarConsulta(Long idCita, String diagnostico, String notas) {
+    public Long registrarConsulta(Long idCita, Long idMedico, String diagnostico, String notas) {
         SimpleJdbcCall call = new SimpleJdbcCall(dataSource)
                 .withSchemaName("SISTEMACITASMEDICAS")
                 .withCatalogName("PKG_HISTORIA")
@@ -148,17 +148,21 @@ public class HistoriaRepository {
                 .withoutProcedureColumnMetaDataAccess()
                 .declareParameters(
                         new SqlParameter("P_ID_CITA", Types.NUMERIC),
+                        new SqlParameter("P_ID_MEDICO", Types.NUMERIC),
                         new SqlParameter("P_DIAGNOSTICO", Types.VARCHAR),
-                        new SqlParameter("P_NOTAS", Types.VARCHAR)
+                        new SqlParameter("P_NOTAS", Types.VARCHAR),
+                        new SqlOutParameter("P_ID_HISTORIA", Types.NUMERIC)
                 );
 
         Map<String, Object> params = new HashMap<>();
         params.put("P_ID_CITA", idCita);
+        params.put("P_ID_MEDICO", idMedico);
         params.put("P_DIAGNOSTICO", diagnostico);
         params.put("P_NOTAS", notas);
 
-        call.execute(params);
-        return findIdHistoriaByCita(idCita).orElse(null);
+        Map<String, Object> out = call.execute(params);
+        Object idOut = out.get("P_ID_HISTORIA");
+        return idOut != null ? ((BigDecimal) idOut).longValue() : null;
     }
 
     /**

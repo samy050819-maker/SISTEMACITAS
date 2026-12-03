@@ -40,35 +40,26 @@ public class AgendaRepository {
             rs.getString("FECHA_HORA_FIN")
     );
 
+    @SuppressWarnings("unchecked")
     public List<AgendaDTO> findAgendas(Long idMedico, LocalDate fecha) {
-        StringBuilder sql = new StringBuilder("""
-                SELECT a.ID_AGENDA,
-                       a.ID_MEDICO,
-                       m.NOMBRES || ' ' || m.APELLIDOS AS NOMBRE_MEDICO,
-                       e.NOMBRE AS ESPECIALIDAD,
-                       a.ID_ESTADO,
-                       p_est.VALOR AS ESTADO,
-                       TO_CHAR(a.FECHA_HORA_INICIO, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_INICIO,
-                       TO_CHAR(a.FECHA_HORA_FIN, 'YYYY-MM-DD"T"HH24:MI:SS') AS FECHA_HORA_FIN
-                FROM TBL_AGENDAS_MEDICOS a
-                JOIN TBL_MEDICOS m ON a.ID_MEDICO = m.ID_MEDICO
-                JOIN TBL_ESPECIALIDADES e ON m.ID_ESPECIALIDAD = e.ID_ESPECIALIDAD
-                JOIN TBL_PARAMETROS p_est ON a.ID_ESTADO = p_est.ID_PARAMETRO
-                WHERE 1 = 1
-                """);
+        SimpleJdbcCall call = new SimpleJdbcCall(dataSource)
+                .withSchemaName("SISTEMACITASMEDICAS")
+                .withCatalogName("PKG_CONSULTAS")
+                .withProcedureName("PRC_LISTAR_AGENDAS")
+                .withoutProcedureColumnMetaDataAccess()
+                .declareParameters(
+                        new SqlParameter("P_ID_MEDICO", Types.NUMERIC),
+                        new SqlParameter("P_FECHA", Types.DATE),
+                        new SqlOutParameter("P_CURSOR", Types.REF_CURSOR, rowMapper)
+                );
 
-        List<Object> params = new ArrayList<>();
-        if (idMedico != null) {
-            sql.append(" AND a.ID_MEDICO = ?");
-            params.add(idMedico);
-        }
-        if (fecha != null) {
-            sql.append(" AND TRUNC(a.FECHA_HORA_INICIO) = ?");
-            params.add(java.sql.Date.valueOf(fecha));
-        }
-        sql.append(" ORDER BY a.FECHA_HORA_INICIO DESC FETCH FIRST 200 ROWS ONLY");
+        Map<String, Object> params = new HashMap<>();
+        params.put("P_ID_MEDICO", idMedico);
+        params.put("P_FECHA", fecha != null ? java.sql.Date.valueOf(fecha) : null);
 
-        return jdbcTemplate.query(sql.toString(), rowMapper, params.toArray());
+        Map<String, Object> out = call.execute(params);
+        List<AgendaDTO> list = (List<AgendaDTO>) out.get("P_CURSOR");
+        return list != null ? list : List.of();
     }
 
     public Long crearBloqueAgenda(Long idMedico, LocalDateTime inicio, LocalDateTime fin) {

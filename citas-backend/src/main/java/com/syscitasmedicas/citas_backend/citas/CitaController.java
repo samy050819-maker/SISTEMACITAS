@@ -78,9 +78,9 @@ public class CitaController {
     public ResponseEntity<Map<String, String>> reservarCita(
             @RequestBody ReservarCitaRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        LocalDateTime inicio = LocalDateTime.parse(request.getFechaHoraInicio());
+        LocalDateTime inicio = parseFlexibleDateTime(request.getFechaHoraInicio());
         LocalDateTime fin = request.getFechaHoraFin() != null
-                ? LocalDateTime.parse(request.getFechaHoraFin())
+                ? parseFlexibleDateTime(request.getFechaHoraFin())
                 : null;
 
         Long idPaciente = Long.valueOf(RoleMapper.PACIENTE).equals(principal.getIdEntidad())
@@ -147,6 +147,18 @@ public class CitaController {
         }
         citaRepository.marcarNoAsistio(idCita);
         return ResponseEntity.ok(Map.of("mensaje", "Cita marcada como No asistió"));
+    }
+
+    private static LocalDateTime parseFlexibleDateTime(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("La fecha y hora de la cita son obligatorias.");
+        }
+        String normalized = raw.trim().replace(' ', 'T');
+        int dotIdx = normalized.indexOf('.');
+        if (dotIdx > 0) {
+            normalized = normalized.substring(0, dotIdx);
+        }
+        return LocalDateTime.parse(normalized);
     }
 
     /**
