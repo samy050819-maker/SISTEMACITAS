@@ -154,20 +154,22 @@ Un trigger es una regla que **se dispara sola** cuando ocurre un `INSERT`, `UPDA
 
 ---
 
-### Paso 1 — Clonar el Repositorio desde GitHub
-Abre una terminal (PowerShell o Git Bash) en la carpeta donde quieras guardar el proyecto y ejecuta:
+### Paso 1 — Clonar los 3 Repositorios desde GitHub
+Abre una terminal (PowerShell o Git Bash) en una carpeta raíz (ej. `sistemacitasmedicas`) y clona los tres repositorios oficiales:
 ```powershell
-git clone https://github.com/samy050819-maker/SysCitasMedicas.git
-cd SysCitasMedicas
+mkdir sistemacitasmedicas
+cd sistemacitasmedicas
+git clone https://github.com/samy050819-maker/SISTEMACITAS-ODB.git database
+git clone https://github.com/samy050819-maker/SISTEMACITAS-BACKEND.git citas-backend
+git clone https://github.com/samy050819-maker/SISTEMACITAS-FRONTEND.git citas-frontend
 ```
-Dentro verás dos carpetas principales: `citas-backend` (incluye `database/`) y `citas-frontend`.
 
 ---
 
-### Paso 2 — Configurar e Importar la Base de Datos en Oracle 21c XE
-1. Entra a `citas-backend\database`:
+### Paso 2 — Configurar e Instalar la Base de Datos en Oracle 21c XE
+1. Entra a la carpeta `database`:
    ```powershell
-   cd citas-backend\database
+   cd database
    ```
 2. Si es la primera vez que creas el usuario en Oracle en ese computador, conéctate como `SYSTEM` o `SYS AS SYSDBA` en SQL*Plus y crea el usuario `SISTEMACITASMEDICAS`:
    ```sql
@@ -177,11 +179,11 @@ Dentro verás dos carpetas principales: `citas-backend` (incluye `database/`) y 
    ALTER USER SISTEMACITASMEDICAS QUOTA UNLIMITED ON USERS;
    EXIT;
    ```
-3. Importa la base inicial (`sistemacitasmedicas.dmp`) ejecutando en la terminal:
+3. *(Opcional si quieres cargar además los datos de ejemplo del dump)* importa `sistemacitasmedicas.dmp`:
    ```powershell
    imp SISTEMACITASMEDICAS/SISTEMACITASMEDICAS2026@localhost:1521/xe file=sistemacitasmedicas.dmp full=y ignore=y
    ```
-4. Aplica todas las migraciones, triggers, VPD, optimizaciones y validaciones ejecutando el instalador maestro (con soporte UTF-8 para tildes):
+4. Ejecuta el instalador maestro (con soporte UTF-8 para tildes) para crear/actualizar tablas, paquetes, triggers, VPD y optimizaciones:
    ```powershell
    $env:NLS_LANG="AMERICAN_AMERICA.AL32UTF8"
    sqlplus SISTEMACITASMEDICAS/SISTEMACITASMEDICAS2026@localhost:1521/xe @00_instalar_todo.sql
@@ -195,12 +197,18 @@ Dentro verás dos carpetas principales: `citas-backend` (incluye `database/`) y 
 ---
 
 ### Paso 3 — Configurar y Levantar el Backend (`citas-backend`)
-1. Verifica que `citas-backend\src\main\resources\application.properties` coincida con tu Oracle local:
-   * `spring.datasource.url=jdbc:oracle:thin:@//localhost:1521/xe`
-   * `spring.datasource.username=SISTEMACITASMEDICAS`
-   * `spring.datasource.password=SISTEMACITASMEDICAS2026`
-   * `server.port=8080`
-   * `app.demo-users.enabled=true`
+1. Crea (si no existe, ya que está ignorado en `.gitignore`) el archivo `citas-backend\src\main\resources\application.properties` con:
+   ```properties
+   server.port=8080
+   spring.datasource.url=jdbc:oracle:thin:@//localhost:1521/xe
+   spring.datasource.username=SISTEMACITASMEDICAS
+   spring.datasource.password=SISTEMACITASMEDICAS2026
+   spring.datasource.driver-class-name=oracle.jdbc.OracleDriver
+   spring.datasource.hikari.maximum-pool-size=10
+   app.jwt.secret=${JWT_SECRET:MediCitasOracle2026ClaveSecretaSuperSeguraParaFirmarTokensHS256!}
+   app.jwt.expiration-ms=${JWT_EXPIRATION_MS:86400000}
+   app.demo-users.enabled=${DEMO_USERS_ENABLED:true}
+   ```
 2. Desde la carpeta `citas-backend`, ejecuta:
    ```powershell
    .\mvnw.cmd spring-boot:run
